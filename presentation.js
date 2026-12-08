@@ -40,17 +40,17 @@ along with this program. If not, see https://www.gnu.org/licenses/.
     return {x:Array.from({length:nx},(_,i)=>x0+(i+.5)*step),y:Array.from({length:ny},(_,j)=>y0+(j+.5)*step),z:Array.from({length:ny},(_,j)=>Array.from(values.slice(j*nx,(j+1)*nx),v=>Number.isFinite(v)?v:null))};
   }
   function figure(base,spans,opts,palettes,cache={}){
-    const gridSurface=!!base[0]?.meta?.fullprofGrid;
-    const unit=gridSurface?{label:'grid',factor:1}:units[opts.unit]||units.nm,norm=gridSurface?false:opts.normalized,reference=Math.max(...spans)*1.0625;
+    const gridSurface=!!base[0]?.meta?.fullprofGrid,strainRadial=!!base[0]?.meta?.strainRadial;
+    const unit=gridSurface?{label:'grid',factor:1}:strainRadial?{label:'STR',factor:1}:units[opts.unit]||units.nm,norm=(gridSurface||strainRadial)?false:opts.normalized,reference=Math.max(...spans)*1.0625;
     const convert=n=>norm?.5+n/reference:n*unit.factor;
     const label=a=>norm?a+'/'+({x:'a',y:'b',z:'c'}[a]):a+' ('+unit.label+')';
     const range=i=>[-.53125*spans[i],.53125*spans[i]].map(convert);
     const font={size:15,weight:700,color:'#213b55'},axis=i=>({title:{text:label('xyz'[i]),font:{...font,size:17}},range:range(i),showline:true,mirror:true,linecolor:'#52677d',linewidth:1.4,gridcolor:'#dce4ec',zeroline:false,tickfont:font,nticks:5,ticks:'outside',automargin:true,constrain:'domain'});
     const layout={autosize:true,margin:{l:85,r:90,t:22,b:65},paper_bgcolor:'#fff',plot_bgcolor:'#fff',showlegend:false,font:{family:'Arial, sans-serif',color:'#213b55'},uirevision:opts.view+'-'+opts.unit+'-'+norm};
     const colors=base.flatMap(t=>t.intensity||t.surfacecolor.flat()),min=Math.min(...colors.slice(0,60000)),max=colors.reduce((a,b)=>Math.max(a,b),-Infinity),cmin=colors.reduce((a,b)=>Math.min(a,b),min)*unit.factor,cmax=max*unit.factor;
-    const scale={colorscale:palettes[opts.palette]||palettes.Viridis,cmin,cmax:cmax===cmin?cmin*1.001:cmax,colorbar:{title:{text:'Dₕ ('+unit.label+')'},thickness:14,len:.72,outlinewidth:0}};
+    const scale={colorscale:palettes[opts.palette]||palettes.Viridis,cmin,cmax:cmax===cmin?cmin*1.001:cmax,colorbar:{title:{text:strainRadial?'Strain (STR values)':'Dₕ ('+unit.label+')'},thickness:14,len:.72,outlinewidth:0}};
     if(opts.view==='3d'){
-      const data=base.map(t=>gridSurface?({...t,colorscale:scale.colorscale,cmin,cmax,showscale:false}):({...t,...scale,x:t.x.map(r=>r.map(convert)),y:t.y.map(r=>r.map(convert)),z:t.z.map(r=>r.map(convert)),surfacecolor:t.surfacecolor.map(r=>r.map(n=>n*unit.factor)),hovertext:t.customdata.map((r,i)=>r.map((p,j)=>'θ '+p[0].toFixed(1)+'°, φ '+p[1].toFixed(1)+'°<br>Dₕ '+Number((t.surfacecolor[i][j]*unit.factor).toPrecision(5))+' '+unit.label+'<br>σ(Dₕ) '+Number((p[2]*unit.factor).toPrecision(3))+' '+unit.label))}));
+      const data=base.map(t=>gridSurface?({...t,colorscale:scale.colorscale,cmin,cmax,showscale:false}):({...t,...scale,x:t.x.map(r=>r.map(convert)),y:t.y.map(r=>r.map(convert)),z:t.z.map(r=>r.map(convert)),surfacecolor:t.surfacecolor.map(r=>r.map(n=>n*unit.factor)),hovertext:t.customdata.map((r,i)=>r.map((p,j)=>'θ '+p[0].toFixed(1)+'°, φ '+p[1].toFixed(1)+'°<br>'+(strainRadial?'Strain ':'Dₕ ')+Number((t.surfacecolor[i][j]*unit.factor).toPrecision(5))+' '+unit.label+'<br>'+(strainRadial?'σ(strain) ':'σ(Dₕ) ')+Number((p[2]*unit.factor).toPrecision(3))+' '+unit.label))}));
       layout.margin.l=30;layout.scene={aspectmode:'manual',aspectratio:Object.fromEntries(['x','y','z'].map((a,i)=>[a,1.4*spans[i]/Math.max(...spans)])),camera:opts.camera||{eye:{x:1.7,y:1.4,z:1.1},projection:{type:'orthographic'}}};
       for(let i=0;i<3;i++)layout.scene['xyz'[i]+'axis']={...axis(i),title:axis(i).title,tickangle:i===2?0:'auto',showbackground:true,backgroundcolor:'#f8fafc',ticks:'outside',ticklen:8,showspikes:false};
       return {data,layout,reference};

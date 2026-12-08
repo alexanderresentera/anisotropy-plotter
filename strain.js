@@ -34,27 +34,41 @@ function validateStrain(str,phase,pattern){
   warnings.push('Strain parameters have not been cross-validated against PCR/OUT; phase and cell checks alone do not establish a matching refinement.');
   return {errors,warnings,checks};
 }
+function strainSurface(str){
+  // Reuse angular coverage and antipodal checks only, not size units or r=Dh/2.
+  let grid;
+  try{grid=C.buildGrid({rows:str.rows.map(r=>({...r,D:r.strain}))});}
+  catch(e){throw Error(e.message.replaceAll('.siz','.str').replaceAll('apparent sizes','strain values').replaceAll('size values','strain values'));}
+  const base=C.surfaceData(grid,'A');
+  const spans=[0,0,0];
+  for(const t of base){
+    for(const [k,axis] of ['x','y','z'].entries())t[axis]=t[axis].map(row=>row.map(v=>{const x=2*v;spans[k]=Math.max(spans[k],2*Math.abs(x));return x;}));
+    t.meta={strainRadial:true};t.name='Directional strain';
+  }
+  if(!spans.every(v=>Number.isFinite(v)&&v>0))throw Error('STR values do not define a non-degenerate radial surface.');
+  return {base,spans,grid};
+}
 async function generateStrain(str,phase,pattern){
-  setBusy(true);invalidate();$('representation').value='grid';
+  setBusy(true);invalidate();$('representation').value='str';
   try{
     const audit=validateStrain(str,phase,pattern);if(audit.errors.length){report(audit);return;}
     const stem=str.name.replace(/\.str$/i,'').toLowerCase(),maps=state.maps.filter(m=>m.name.replace(/\.(bin|ggrid)$/i,'').toLowerCase()===stem);
-    if(!maps.length)throw Error('Load the strain BIN or GGRID with the same basename as the STR.');
     if(maps.length>2)throw Error('Ambiguous grid files.');
     if(maps.length===2&&(String(maps[0].dims)!==String(maps[1].dims)||maps[0].values.some((v,i)=>v!==maps[1].values[i])))throw Error('Strain BIN and GGRID do not agree.');
-    const map=maps.find(m=>/\.bin$/i.test(m.name))||maps[0],surface=FullProfGrid.surface(map);
-    surface.trace.hovertemplate=surface.trace.hovertemplate.replace('size surface','strain surface');
-    state.result={kind:'strain',siz:str,phase,pattern,grid:{hemi:false},metrics:{spans:surface.spans,max:1},unit:'A',audit,pcrName:state.pcr.name,outName:state.out?.name,rietveld:state.out?.rietveld?.[pattern.id]||null,view:'3d',baseData:[surface.trace],plotSpans:surface.spans,map:{name:map.name,dims:map.dims,threshold:map.threshold,bounds:surface.bounds,center:surface.center},projectionCache:{},palette:$('palette').value,normalized:false};
+    const map=maps.find(m=>/\.bin$/i.test(m.name))||maps[0],surface=map?FullProfGrid.surface(map):null,radial=strainSurface(str);
+    if(surface)surface.trace.hovertemplate=surface.trace.hovertemplate.replace('size surface','strain surface');
+    state.result={kind:'strain',siz:str,phase,pattern,grid:radial.grid,metrics:{spans:radial.spans,max:1},unit:'A',audit,pcrName:state.pcr.name,outName:state.out?.name,rietveld:state.out?.rietveld?.[pattern.id]||null,view:'3d',representation:'str',strBase:radial.base,strSpans:radial.spans,gridBase:surface?[surface.trace]:null,gridSpans:surface?.spans,baseData:radial.base,plotSpans:radial.spans,map:map?{name:map.name,dims:map.dims,threshold:map.threshold,bounds:surface.bounds,center:surface.center}:null,projectionCache:{},palette:$('palette').value,normalized:false};
     $('empty').hidden=true;if(await renderPlot(false)===false)return;
-    $('plot-subtitle').textContent=phase.name+' · Strain surface (FullProf grid)';
-    $('model').textContent='Strain · FullProf grid';
+    $('plot-subtitle').textContent=phase.name+' · Directional strain';
+    $('model').textContent='Strain · STR / FullProf grid';
     $('rietveld-stats').textContent=rietveldLine(state.result.rietveld)||'Rietveld statistics not available';$('rietveld-stats').hidden=false;
-    audit.checks.push('Read '+str.rows.length+' STR samples; surface extracted directly from '+map.name+'.');
+    audit.checks.push('Read '+str.rows.length+' STR samples. Radial construction r = STR value; '+(radial.grid.hemi?'northern hemisphere completed antipodally.':'full sphere read directly.'));
+    if(map)audit.checks.push('Alternative grid surface: '+map.name+'.');
     renderMetrics();report(audit);$('export-html').disabled=$('export-png').disabled=false;document.querySelectorAll('[data-view]').forEach(b=>{b.disabled=false;b.classList.toggle('active',b.dataset.view==='3d');});
   }catch(e){invalidate();report({errors:[e.message]});}finally{setBusy(false);}
 }
 function strainTable(r){
   const rows=r.siz.rows,min=rows.reduce((a,b)=>b.strain<a.strain?b:a),max=rows.reduce((a,b)=>b.strain>a.strain?b:a);
-  const entries=[['Quantity','Directional strain'],['STR source',r.siz.name],['Surface source',r.map.name],['Phase / pattern',r.phase.name+' · '+r.phase.id+' / '+r.pattern.id],['Space group',r.phase.spaceGroup],['STR minimum (original file convention)',fmt(min.strain)],['STR maximum (original file convention)',fmt(max.strain)],['σ at minimum / maximum (original file convention)',fmt(min.sigma)+' / '+fmt(max.sigma)],['Grid dimensions',r.map.dims.join(' × ')],['Isosurface level',fmt(r.map.threshold)],['Physical grid calibration','Not established'],['PCR source',r.pcrName],['OUT source',r.outName||'Not available']];
-  return '<h3>Directional strain and FullProf surface</h3><table><tbody>'+entries.map(([a,b])=>'<tr><td>'+esc(a)+'</td><td>'+esc(b)+'</td></tr>').join('')+'</tbody></table><p>Strain is dimensionless, not a crystallite length. STR values and uncertainties above retain the original file convention; no factor such as 10⁻⁴ is assumed. The surface uses centered grid coordinates. Colors show grid radius, not strain magnitude. No cylinder dimensions or SIZ size metrics are calculated in strain mode.</p>';
+  const entries=[['Quantity','Directional strain'],['STR source',r.siz.name],['Grid source',r.map?.name||'Not loaded'],['Phase / pattern',r.phase.name+' · '+r.phase.id+' / '+r.pattern.id],['Space group',r.phase.spaceGroup],['STR minimum (original file convention)',fmt(min.strain)],['STR maximum (original file convention)',fmt(max.strain)],['σ at minimum / maximum (original file convention)',fmt(min.sigma)+' / '+fmt(max.sigma)],['Grid dimensions',r.map?.dims.join(' × ')||'Not loaded'],['Isosurface level',r.map?fmt(r.map.threshold):'Not available'],['Physical grid calibration','Not established'],['PCR source',r.pcrName],['OUT source',r.outName||'Not available']];
+  return '<h3>Directional strain and FullProf surface</h3><table><tbody>'+entries.map(([a,b])=>'<tr><td>'+esc(a)+'</td><td>'+esc(b)+'</td></tr>').join('')+'</tbody></table><p>Strain is dimensionless, not a crystallite length. STR values and uncertainties above retain the original file convention; no factor such as 10⁻⁴ is assumed. STR radial mode uses r = STR value, with axes and colors in the original STR convention; it is a directional field, not particle geometry. The optional binary surface uses centered grid coordinates and colors show grid radius, not strain magnitude. No cylinder dimensions or SIZ size metrics are calculated in strain mode.</p>';
 }
