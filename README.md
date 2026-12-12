@@ -11,7 +11,7 @@ An offline browser application for visualizing anisotropy from refinements perfo
 
 If you use this software in your research, please cite:
 
-> Resentera, A. (2026). *Anisotropy Plotter (Crystallite Size and Strain)* (Version 1.0.2) [Computer software]. GitHub. https://github.com/alexanderresentera/anisotropy-plotter
+> Resentera, A. (2026). *Anisotropy Plotter (Crystallite Size and Strain)* (Version 1.0.3) [Computer software]. GitHub. https://github.com/alexanderresentera/anisotropy-plotter
 
 Machine-readable metadata are in `CITATION.cff`. No DOI is required or assigned. When citing a published release, also specify its version/tag for reproducibility.
 
@@ -34,6 +34,8 @@ Select all files from the same refinement together, select the phase/dataset, an
 **FullProf grid (alternative representation):** reads a two-level binary grid and extracts a half-level isosurface using marching tetrahedra. BIN is preferred when both formats are present. Its axes are dimensionless, centered on the surface bounding box. An absolute physical calibration of this grid is not established. Colors show radius in grid coordinates, not Dh or strain magnitude. GFourier may use a different contour level or interpolation.
 
 Top, Side, Top + Side, three palettes, standalone HTML and PNG exports are available. HTML exports preserve the available representation choices. PNG exports the selected view. SIZ/MIC metrics and conditional cylindrical platelet estimates are separate from dimensions of the binary surface.
+
+Adjust axis title and number sizes independently. X/Y step and Z step set exact tick intervals in the displayed units. Use 0 for automatic spacing. Zoom changes the view while preserving axis proportions. Standalone HTML exports retain these controls, and PNGs capture the selected view.
 
 ## Scientific scope and limitations
 

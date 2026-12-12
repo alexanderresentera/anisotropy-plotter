@@ -39,19 +39,41 @@ along with this program. If not, see https://www.gnu.org/licenses/.
     }
     return {x:Array.from({length:nx},(_,i)=>x0+(i+.5)*step),y:Array.from({length:ny},(_,j)=>y0+(j+.5)*step),z:Array.from({length:ny},(_,j)=>Array.from(values.slice(j*nx,(j+1)*nx),v=>Number.isFinite(v)?v:null))};
   }
+  function zoomPercent(value){const n=Number(value);return value===null||value===undefined||value===''||!Number.isFinite(n)?100:Math.max(25,Math.min(300,n));}
+  function zoomCamera(camera,previous,next){const c=JSON.parse(JSON.stringify(camera||{eye:{x:1.7,y:1.4,z:1.1},projection:{type:'orthographic'}}));if(c.projection?.type==='orthographic')return c;const ratio=zoomPercent(previous)/zoomPercent(next);for(const a of ['x','y','z'])c.eye[a]*=ratio;return c;}
+  function tickStep(value){const n=Number(value);return Number.isFinite(n)&&n>0?n:0;}
+  function tickCount(value){const n=Number(value);return Number.isFinite(n)&&n>0?Math.max(2,Math.min(20,Math.round(n))):0;}
+  function fontPercent(value){const n=Number(value);return value===null||value===undefined||value===''||!Number.isFinite(n)?100:Math.max(50,Math.min(200,n));}
   function figure(base,spans,opts,palettes,cache={}){
+    const titleScale=fontPercent(opts.titleSizePercent)/100,tickScale=fontPercent(opts.tickSizePercent)/100;
     const gridSurface=!!base[0]?.meta?.fullprofGrid,strainRadial=!!base[0]?.meta?.strainRadial;
     const unit=gridSurface?{label:'grid',factor:1}:strainRadial?{label:'STR',factor:1}:units[opts.unit]||units.nm,norm=(gridSurface||strainRadial)?false:opts.normalized,reference=Math.max(...spans)*1.0625;
     const convert=n=>norm?.5+n/reference:n*unit.factor;
     const label=a=>norm?a+'/'+({x:'a',y:'b',z:'c'}[a]):a+' ('+unit.label+')';
     const range=i=>[-.53125*spans[i],.53125*spans[i]].map(convert);
-    const font={size:15,weight:700,color:'#213b55'},axis=i=>({title:{text:label('xyz'[i]),font:{...font,size:17}},range:range(i),showline:true,mirror:true,linecolor:'#52677d',linewidth:1.4,gridcolor:'#dce4ec',zeroline:false,tickfont:font,nticks:5,ticks:'outside',automargin:true,constrain:'domain'});
+    // Use one numeric spacing for X and Y; nticks alone lets Plotly choose
+    // different steps independently for each range and projected pixel length.
+    const xyCount=tickCount(opts.xyTicks);
+    let xyTicks={};
+    if(xyCount){
+      const span=Math.max(...[0,1].map(i=>range(i)[1]-range(i)[0]));
+      const raw=span/(xyCount-1),power=10**Math.floor(Math.log10(raw));
+      const step=[1,2,2.5,5,10].reduce((a,b)=>Math.abs(b*power-raw)<Math.abs(a*power-raw)?b:a)*power;
+      if(Number.isFinite(step)&&step>0)xyTicks={tickmode:'linear',tick0:norm?.5:0,dtick:step};
+    }
+    const exactTicks=i=>{const step=tickStep(i===2?opts.zStep:opts.xyStep);return step?{tickmode:'linear',tick0:0,dtick:step}:i<2?xyTicks:{};};
+    const font={size:15*tickScale,weight:700,color:'#213b55'},axis=i=>({title:{text:label('xyz'[i]),font:{...font,size:17*titleScale}},range:opts.view==='3d'?range(i):range(i).map(v=>(norm?.5:0)+(v-(norm?.5:0))/(zoomPercent(opts.zoomPercent)/100)),showline:true,mirror:true,linecolor:'#52677d',linewidth:1.4,gridcolor:'#dce4ec',zeroline:false,tickfont:font,nticks:tickCount(i===2?opts.zTicks:opts.xyTicks)||5,ticks:'outside',automargin:true,constrain:'domain',...exactTicks(i)});
     const layout={autosize:true,margin:{l:85,r:90,t:22,b:65},paper_bgcolor:'#fff',plot_bgcolor:'#fff',showlegend:false,font:{family:'Arial, sans-serif',color:'#213b55'},uirevision:opts.view+'-'+opts.unit+'-'+norm};
     const colors=base.flatMap(t=>t.intensity||t.surfacecolor.flat()),min=Math.min(...colors.slice(0,60000)),max=colors.reduce((a,b)=>Math.max(a,b),-Infinity),cmin=colors.reduce((a,b)=>Math.min(a,b),min)*unit.factor,cmax=max*unit.factor;
     const scale={colorscale:palettes[opts.palette]||palettes.Viridis,cmin,cmax:cmax===cmin?cmin*1.001:cmax,colorbar:{title:{text:strainRadial?'Strain (STR values)':'Dₕ ('+unit.label+')'},thickness:14,len:.72,outlinewidth:0}};
     if(opts.view==='3d'){
       const data=base.map(t=>gridSurface?({...t,colorscale:scale.colorscale,cmin,cmax,showscale:false}):({...t,...scale,x:t.x.map(r=>r.map(convert)),y:t.y.map(r=>r.map(convert)),z:t.z.map(r=>r.map(convert)),surfacecolor:t.surfacecolor.map(r=>r.map(n=>n*unit.factor)),hovertext:t.customdata.map((r,i)=>r.map((p,j)=>'θ '+p[0].toFixed(1)+'°, φ '+p[1].toFixed(1)+'°<br>'+(strainRadial?'Strain ':'Dₕ ')+Number((t.surfacecolor[i][j]*unit.factor).toPrecision(5))+' '+unit.label+'<br>'+(strainRadial?'σ(strain) ':'σ(Dₕ) ')+Number((p[2]*unit.factor).toPrecision(3))+' '+unit.label))}));
-      layout.margin.l=30;layout.scene={aspectmode:'manual',aspectratio:Object.fromEntries(['x','y','z'].map((a,i)=>[a,1.4*spans[i]/Math.max(...spans)])),camera:opts.camera||{eye:{x:1.7,y:1.4,z:1.1},projection:{type:'orthographic'}}};
+      const camera=opts.camera||zoomCamera(null,100,opts.zoomPercent);
+      const fit=opts.fitWidth&&opts.width>0&&opts.height>0?Math.min(1.5,Math.max(1,opts.width/(opts.height*1.3))):1;
+      const sceneZoom=camera.projection?.type==='orthographic'?fit*zoomPercent(opts.zoomPercent)/100:1;
+      // WebGL clips axis text at the scene viewport, not the outer figure.
+      // Keep the left canvas margin small so titles can use that blank strip.
+      layout.margin.l=12;layout.margin.b=Math.round(55+20*titleScale);layout.scene={aspectmode:'manual',aspectratio:Object.fromEntries(['x','y','z'].map((a,i)=>[a,1.4*sceneZoom*spans[i]/Math.max(...spans)])),camera};
       for(let i=0;i<3;i++)layout.scene['xyz'[i]+'axis']={...axis(i),title:axis(i).title,tickangle:i===2?0:'auto',showbackground:true,backgroundcolor:'#f8fafc',ticks:'outside',ticklen:8,showspikes:false};
       return {data,layout,reference};
     }
@@ -72,7 +94,7 @@ along with this program. If not, see https://www.gnu.org/licenses/.
       return {type:'heatmap',x:p.x.map(convert),y:p.y.map(convert),z:p.z.map(r=>r.map(v=>v===null?null:v*unit.factor)),colorscale:scale.colorscale,zmin:scale.cmin,zmax:scale.cmax,colorbar:scale.colorbar,showscale:i===0&&!combined,hoverongaps:false,zsmooth:'best',connectgaps:false,xaxis:combined&&i===0?'x2':'x',yaxis:i?'y2':'y',hovertemplate:'Projected surface Dₕ: %{z:.5g} '+unit.label+'<br>(interpolated on the sampled mesh)<extra></extra>'};
     });
     const figureWidth=opts.width||600,k=figureWidth/600;
-    const projectionAxis=i=>({...axis(i),linewidth:1.8*k,linecolor:'#263b50',tickfont:{...font,size:20*k},tickangle:-45,title:{text:label('xyz'[i]),font:{...font,size:24*k},standoff:10*k},nticks:i===2?3:9}); layout.margin={l:72*k,r:(combined?18:78)*k,t:22*k,b:62*k}; layout.xaxis=projectionAxis(0);layout.xaxis.anchor=combined?'y2':'y';
+    const projectionAxis=i=>({...axis(i),linewidth:1.8*k,linecolor:'#263b50',tickfont:{...font,size:20*k*tickScale},tickangle:-45,title:{text:label('xyz'[i]),font:{...font,size:24*k*titleScale},standoff:10*k},nticks:tickCount(i===2?opts.zTicks:opts.xyTicks)||(i===2?3:9)}); layout.margin={l:72*k,r:(combined?18:78)*k,t:22*k,b:62*k}; layout.xaxis=projectionAxis(0);layout.xaxis.anchor=combined?'y2':'y';
     layout.yaxis={...projectionAxis(planes[0]==='top'?1:2),scaleanchor:'x',scaleratio:1};
     if(combined){const gap=.008,split=(1-gap)*spans[2]/(spans[1]+spans[2]);layout.yaxis.domain=[split+gap,1];layout.yaxis.anchor='x2';layout.xaxis2={...projectionAxis(0),anchor:'y',matches:'x',showticklabels:false,title:{text:''}};layout.yaxis2={...projectionAxis(2),domain:[0,split],scaleanchor:'x',scaleratio:1};}
     return {data,layout,reference};
@@ -115,7 +137,13 @@ along with this program. If not, see https://www.gnu.org/licenses/.
     }
   }
   function draw(plotly,target,fig,baseConfig,view){
-    if(view==='3d')return plotly.react(target,fig.data,fig.layout,baseConfig);
+    if(view==='3d'){
+      // Orthographic wheel zoom in the bundled renderer scales all aspect
+      // components equally. Camera distance alone cannot magnify this projection.
+      // Apply both explicitly, without changing the physical axis ratios.
+      const camera=JSON.parse(JSON.stringify(fig.layout.scene.camera)),aspectratio={...fig.layout.scene.aspectratio};
+      return plotly.react(target,fig.data,fig.layout,baseConfig).then(()=>plotly.relayout(target,{'scene.camera':camera,'scene.aspectratio':aspectratio,'scene.aspectmode':'manual'}));
+    }
     // Plotly's native reset/autoscale also modifies constrained subplot domains.
     // Recreate from an immutable initial figure instead of retaining that state.
     const clone=value=>JSON.parse(JSON.stringify(value)),initial=clone(fig);
@@ -128,5 +156,5 @@ along with this program. If not, see https://www.gnu.org/licenses/.
     config.modeBarButtonsToAdd=[{name:'Restore initial view',title:'Restore initial view',icon:{width:24,height:24,path:'M12 2L1 11h3v11h6v-7h4v7h6V11h3L12 2z'},click:restore}];
     return plotly.react(target,fig.data,fig.layout,config);
   }
-  return {units,project,figure,captureCamera,prepareCaptures,draw};
+  return {tickStep,zoomPercent,zoomCamera,tickCount,fontPercent,units,project,figure,captureCamera,prepareCaptures,draw};
 });

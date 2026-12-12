@@ -34,3 +34,30 @@ along with this program. If not, see https://www.gnu.org/licenses/.
 .header .credits{font-size:14px;line-height:1.5;margin-top:8px;color:#52677d;max-width:900px}
 
 .interpretation-note{margin:18px 0;padding:14px 16px;background:#f4f8fb;border-left:3px solid #09889b;font-size:14px;line-height:1.5}.interpretation-note p{margin:8px 0}
+
+.font-controls{display:flex;align-items:center;justify-content:flex-end;gap:10px;flex-wrap:wrap;font:12px Arial,sans-serif}.font-controls label{display:inline-flex;align-items:center;gap:4px}.font-controls input{box-sizing:border-box;width:62px;padding:3px 2px 3px 5px;font:12px Arial,sans-serif;color:#213b55;border:1px solid #b5c5d5;border-radius:4px}.font-controls input::-webkit-inner-spin-button{opacity:1}.font-controls button{padding:3px 6px;font-size:12px}
+
+/* Keep the 9:7 initial figure within 70% of the viewport height. */
+.plot-frame:not(.compact-projection){width:min(100%,900px,90vh);margin-inline:auto}
+@supports(height:1dvh){.plot-frame:not(.compact-projection){width:min(100%,900px,90dvh)}}
+
+/* A dedicated control column lets the plot begin below its description. */
+.plot-stage{display:grid;grid-template-columns:minmax(0,1fr) 238px;grid-template-rows:auto 1fr;column-gap:18px;align-items:start}
+.plot-stage>.plot-heading{grid-column:1;grid-row:1;min-width:0}
+.plot-stage>.plot-heading h2{margin-bottom:6px}
+.plot-stage #normalization-note{margin-top:6px;line-height:1.45;font-size:12px}
+.plot-stage>.plot-controls{grid-column:2;grid-row:1 / span 2;width:100%;gap:9px;padding:4px 0 0 10px;border-left:1px solid var(--line)}
+.plot-stage .plot-options{width:100%;display:grid;gap:6px}
+.plot-stage .plot-options label{display:grid;grid-template-columns:1fr;gap:3px}
+.plot-stage .plot-options select{width:100%;max-width:none;min-width:0;min-height:34px}
+.plot-stage .view-buttons{width:100%}.plot-stage .view-buttons button{padding:6px 8px;min-height:34px;font-size:12px;flex:1}
+.plot-stage .font-controls{flex-direction:column;align-items:flex-end;gap:6px;width:100%}
+.plot-stage .font-controls button{min-height:28px;padding:3px 8px}
+.plot-stage>.plot-frame{grid-column:1;grid-row:2;min-width:0;margin-top:36px}
+.plot-stage>.plot-frame:not(.compact-projection){width:min(100%,102vh);width:min(100%,102dvh)}
+#generate{margin:0 0 12px}
+@media(min-width:1500px){main,.header{max-width:1900px}.workspace{grid-template-columns:310px minmax(0,1fr)}}
+@media(max-width:1499px){.plot-stage{grid-template-columns:minmax(0,1fr)}.plot-stage>.plot-heading{grid-row:1}.plot-stage>.plot-controls{grid-column:1;grid-row:2;flex-direction:row;flex-wrap:wrap;justify-content:flex-start;align-items:center;border:0;padding:8px 0}.plot-stage .plot-options{width:auto;display:flex;flex-wrap:wrap}.plot-stage .plot-options label{display:flex}.plot-stage .plot-options select{width:auto;max-width:190px}.plot-stage .view-buttons{width:auto}.plot-stage .font-controls{width:auto;flex-direction:row;align-items:center}.plot-stage>.plot-frame{grid-row:3}}
+
+/* Use the entire plot column without letting its width dictate screen height. */
+.plot-stage>.plot-frame:not(.compact-projection){width:100%;height:76vh;height:76dvh;max-height:820px;aspect-ratio:auto;margin-inline:0}
